@@ -1,0 +1,9 @@
+{
+  "name": "weft-page-test",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Browser test for the weft page",
+  "type": "module",
+  "scripts": { "test": "sh tests/run_page.sh" },
+  "devDependencies": { "puppeteer-core": "25.19.0" }
+}

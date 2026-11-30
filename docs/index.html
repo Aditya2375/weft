@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>weft: three people, one text, no server in charge</title>
+<meta name="description" content="A text CRDT in plain JavaScript. Three editors, a network you can break, and a view of how conflicting edits are woven back together.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Crect width=%2716%27 height=%2716%27 fill=%27%23170f1f%27/%3E%3Cpath d=%27M2 5h12M2 8h12M2 11h12%27 stroke=%27%23ff9e7a%27 stroke-width=%271.4%27/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#demo">Skip to the demo</a>
+<header class="top">
+  <a class="mark" href="#top" id="top">weft</a>
+  <nav aria-label="Sections">
+    <a href="#demo">demo</a>
+    <a href="#how">how it works</a>
+    <a href="#checks">checks</a>
+    <a href="#limits">limits</a>
+    <a href="https://github.com/Aditya2375/weft">source</a>
+  </nav>
+</header>
+
+<main>
+<section class="hero">
+  <h1>Three people edit one sentence.<br><em>Nobody is in charge.</em></h1>
+  <p class="lede">Each editor below keeps its own copy of the text and sends its edits to the others over a network that you control. Cut a connection, type on both sides, reconnect. The copies end up identical, and the view underneath shows where each letter landed and why.</p>
+</section>
+
+<section id="demo" aria-labelledby="demo-h">
+  <h2 id="demo-h">Demo</h2>
+  <div class="bar" role="group" aria-label="Scenarios">
+    <span class="lab">Try</span>
+    <button type="button" data-scn="same">Same spot</button>
+    <button type="button" data-scn="three">Three at once</button>
+    <button type="button" data-scn="delete">Delete vs. type</button>
+    <button type="button" data-scn="twice">Both delete one letter</button>
+    <button type="button" id="reconnect">Reconnect everyone</button>
+    <button type="button" id="reset">Start over</button>
+  </div>
+  <div class="bar" role="group" aria-label="Network">
+    <label class="lab" for="lat">Delay</label>
+    <input id="lat" type="range" min="0" max="3000" step="100" value="600">
+    <output id="latOut" for="lat">0.6 s</output>
+    <label class="chk"><input id="naive" type="checkbox"> Break the tie-break</label>
+  </div>
+  <p id="verdict" class="verdict" role="status"></p>
+
+  <div class="peers" id="peers"></div>
+
+  <div class="wire" aria-label="Messages on the network">
+    <h3>On the wire <span id="wireCount"></span></h3>
+    <ul id="wire"></ul>
+  </div>
+
+  <div class="weave">
+    <div class="weaveHead">
+      <h3 id="weave-h">The weave</h3>
+      <div class="tabs" id="tabs" role="group" aria-label="Whose copy to show"></div>
+    </div>
+    <p class="hint">Every letter ever typed, in the order this copy holds it. The number is its id: a counter and who typed it. Struck letters were deleted but stay as markers. A dashed outline means a conflict at that spot.</p>
+    <div id="chips" class="chips" role="list" aria-labelledby="weave-h"></div>
+    <h3>Conflicts this copy has resolved</h3>
+    <ol id="conflicts" class="conflicts" aria-live="polite" aria-relevant="additions"></ol>
+  </div>
+</section>
+
+<section id="how" aria-labelledby="how-h">
+  <h2 id="how-h">How it works</h2>
+  <div class="cols">
+    <article>
+      <h3>Every letter has a name</h3>
+      <p>A letter is an item with an id: a Lamport counter and the replica that typed it. It also remembers which item it was typed after. Nothing is ever renumbered, so an edit made against one copy still means the same thing on another.</p>
+    </article>
+    <article>
+      <h3>Ties go to the larger id</h3>
+      <p>When two people type after the same letter at the same moment, each copy places the larger id first. That one rule is evaluated the same way everywhere, so no coordination is needed. The checkbox above turns it off so you can watch the copies drift apart.</p>
+    </article>
+    <article>
+      <h3>Deletes leave a marker</h3>
+      <p>A deleted letter is hidden, not removed. Someone who typed after it while offline still has a place to attach. Two people deleting the same letter is harmless.</p>
+    </article>
+    <article>
+      <h3>Edits wait for what they depend on</h3>
+      <p>Each edit carries what its sender had seen. A copy holds an edit back until it has everything that edit depends on, so a letter never arrives before the one it follows. Duplicates are ignored.</p>
+    </article>
+  </div>
+</section>
+
+<section id="checks" aria-labelledby="checks-h">
+  <h2 id="checks-h">What is checked</h2>
+  <ul class="plain">
+    <li>A fuzz run edits with two to five replicas on a network that delays, reorders and duplicates messages and takes replicas offline. At the end every copy must have the same text and the same order of every item, including deleted ones.</li>
+    <li>That order is compared with an independent oracle: a tree of letters sorted by id, read depth first. The two share no code.</li>
+    <li>Survivors must be exactly the letters typed minus the letters deleted. Replaying all edits in a random causal order on a fresh replica must give the same text.</li>
+    <li>Unit tests cover the classic cases: same-spot inserts, delete against insert, double delete, early arrival, duplicates, emoji, and the offline network.</li>
+    <li>A mutation script breaks the merge rules one at a time. The tests must fail for each one.</li>
+    <li>A browser test drives the page: it makes a conflict, reconnects and checks that the three boxes agree, that the conflict is listed, and that the break-the-tie-break mode shows the red warning.</li>
+  </ul>
+</section>
+
+<section id="limits" aria-labelledby="limits-h">
+  <h2 id="limits-h">Limits</h2>
+  <ul class="plain">
+    <li>Plain text only. No formatting, no cursors shown to other people, no undo.</li>
+    <li>Deleted letters are kept forever. A long-lived document only grows.</li>
+    <li>Each edit scans the list, so it costs time linear in the length of the document. Fine for pages, not for books.</li>
+    <li>The network here never loses a message. Over a real network, each edit would have to be resent until acknowledged, since a missing edit blocks every later edit from that sender.</li>
+    <li>Everything runs in this tab. There is no server and nothing is saved when you close it.</li>
+    <li>Letters typed forward at the same spot by two people stay whole, one word after the other. Letters typed backward at the same spot interleave.</li>
+    <li>Each box takes at most 2000 characters, because every letter is a message to the others.</li>
+    <li>Edits are compared as Unicode code points. A letter with combining marks is several items and can be split by concurrent edits.</li>
+    <li>Tested in Chrome only.</li>
+  </ul>
+</section>
+</main>
+<footer>
+  <p>MIT licence. Source and tests at <a href="https://github.com/Aditya2375/weft">github.com/Aditya2375/weft</a>.</p>
+</footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>
